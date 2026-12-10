@@ -1,14 +1,30 @@
 import { describe, it, expect } from 'vitest';
-import { BridgeRequestSchema, ExtensionMessageSchema } from '../src/wire.js';
+import { BridgeRequestSchema, ExtensionMessageSchema, WS_DEFAULT_PORT } from '../src/wire.js';
 
 const obs = {
   observationId: 'o1', url: 'https://x.com', title: 'T',
   capturedAt: '2026-06-12T00:00:00.000Z', elements: [], textDigest: '', captchaPresent: false,
 };
+const shot = {
+  data: 'iVBORw0KGgo=', mimeType: 'image/png' as const,
+  url: 'https://x.com', title: 'T', capturedAt: '2026-06-12T00:00:00.000Z',
+};
+
+describe('WS_DEFAULT_PORT', () => {
+  it('defaults to 8766', () => {
+    expect(WS_DEFAULT_PORT).toBe(8766);
+  });
+});
 
 describe('BridgeRequestSchema (bridge -> extension)', () => {
   it.each([
     [{ id: 'r1', type: 'observe' }],
+    [{ id: 'r1b', type: 'screenshot' }],
+    [{ id: 'r1c', type: 'screenshot', format: 'jpeg', maxWidth: 1280, quality: 75 }],
+    [{ id: 'r1d', type: 'listTabs' }],
+    [{ id: 'r1e', type: 'attachTab' }],
+    [{ id: 'r1f', type: 'attachTab', tabId: 42 }],
+    [{ id: 'r1g', type: 'detachTab' }],
     [{ id: 'r2', type: 'execute', action: { kind: 'click', ref: 'e1', observationId: 'o1' } }],
     [{
       id: 'r3', type: 'requestApproval',
@@ -34,6 +50,10 @@ describe('BridgeRequestSchema (bridge -> extension)', () => {
 describe('ExtensionMessageSchema (extension -> bridge)', () => {
   it.each([
     [{ id: 'r1', type: 'observation', observation: obs }],
+    [{ id: 'r1b', type: 'screenshot', screenshot: shot }],
+    [{ id: 'r1d', type: 'tabs', tabs: [{ tabId: 7, windowId: 1, title: 'Example Admin', url: 'https://example.test/', active: true, bound: true }] }],
+    [{ id: 'r1e', type: 'attached', tab: { tabId: 7, windowId: 1, title: 'Example Admin', url: 'https://example.test/', active: true, bound: true } }],
+    [{ id: 'r1f', type: 'detached' }],
     [{ id: 'r2', type: 'executed', status: 'executed', observation: obs }],
     [{ id: 'r2', type: 'executed', status: 'stale_ref' }],
     [{ id: 'r2', type: 'executed', status: 'error', error: 'not clickable' }],
@@ -47,6 +67,8 @@ describe('ExtensionMessageSchema (extension -> bridge)', () => {
 
   it.each([
     [{ id: 'r1', type: 'observation', observation: { url: 'x' } }], // malformed observation
+    [{ id: 'r1b', type: 'screenshot', screenshot: { ...shot, data: '' } }], // empty screenshot payload
+    [{ id: 'r1c', type: 'screenshot', screenshot: { ...shot, mimeType: 'image/gif' } }], // unsupported mime
     [{ id: 'r3', type: 'approval', outcome: 'maybe' }],             // invalid outcome
     [{ id: 'r2', type: 'executed', status: 'denied' }],             // exec can't produce policy outcomes
   ])('rejects %j', (msg) => {

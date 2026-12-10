@@ -3,7 +3,11 @@
   "name": "ai-in-browser",
   "version": "0.0.1",
   "description": "Local safe browser control layer — observe, gated execute, human approval overlay.",
-  "permissions": ["tabs", "alarms"],
+  "permissions": ["tabs", "alarms", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "action": {
+    "default_title": "ai-in-browser — click to attach/detach AI on this tab"
+  },
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {

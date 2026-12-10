@@ -1,4 +1,4 @@
-import type { Observation, BrowserAction, ElementRef, PolicyDecision } from '@ai-in-browser/protocol';
+import type { Observation, Screenshot, ScreenshotOptions, TabInfo, BrowserAction, ElementRef, PolicyDecision } from '@ai-in-browser/protocol';
 
 export interface ApprovalRequest {
   action: BrowserAction;
@@ -22,6 +22,10 @@ export interface ExecOutcome {
  */
 export interface ExtensionConnection {
   observe(): Promise<Observation>;
+  screenshot(opts?: ScreenshotOptions | 'png' | 'jpeg'): Promise<Screenshot>;
+  listTabs(): Promise<TabInfo[]>;
+  attachTab(tabId?: number): Promise<TabInfo>;
+  detachTab(): Promise<void>;
   execute(action: BrowserAction): Promise<ExecOutcome>;
   requestApproval(req: ApprovalRequest): Promise<ApprovalOutcome>;
   requestHandoff(reason: string): Promise<HandoffOutcome>;

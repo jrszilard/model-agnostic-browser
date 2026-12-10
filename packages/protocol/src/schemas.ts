@@ -12,6 +12,18 @@ export const ObservationSchema = z.object({
   observationId: z.string(), url: z.string(), title: z.string(), capturedAt: z.string(),
   elements: z.array(ElementRefSchema), textDigest: z.string(), captchaPresent: z.boolean(),
 });
+export const ScreenshotSchema = z.object({
+  data: z.string().min(1), mimeType: z.enum(['image/png', 'image/jpeg']),
+  url: z.string(), title: z.string(), capturedAt: z.string(),
+});
+export const TabInfoSchema = z.object({
+  tabId: z.number().int(),
+  windowId: z.number().int(),
+  title: z.string(),
+  url: z.string(),
+  active: z.boolean(),
+  bound: z.boolean(),
+});
 export const BrowserActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('navigate'), url: z.string() }),
   z.object({ kind: z.literal('click'), ref: z.string(), observationId: z.string() }),

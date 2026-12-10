@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Bridge, FakeExtension, InMemoryAuditSink } from '@ai-in-browser/bridge-server';
 import type { Observation } from '@ai-in-browser/protocol';
-import { runObserve, runNavigate, runClick, runType, runSelect, runAwaitHuman } from '../src/tools.js';
+import { runObserve, runScreenshot, runNavigate, runClick, runType, runSelect, runAwaitHuman } from '../src/tools.js';
 
 const CID = 'test';
 
@@ -24,6 +24,13 @@ const obs = (over: Partial<Observation> = {}): Observation => ({
 function setup(): { bridge: Bridge; fake: FakeExtension; audit: InMemoryAuditSink } {
   const fake = new FakeExtension();
   fake.nextObservation = obs();
+  fake.nextScreenshot = {
+    data: 'iVBORw0KGgo=',
+    mimeType: 'image/png',
+    url: 'http://127.0.0.1/form',
+    title: 'Form',
+    capturedAt: '2026-06-15T00:00:00.000Z',
+  };
   fake.exec = { status: 'executed', observation: obs() };
   const audit = new InMemoryAuditSink();
   const bridge = new Bridge({ connection: fake, audit });
@@ -36,6 +43,20 @@ describe('runObserve', () => {
     const r = await runObserve(bridge);
     expect(r.isError).toBeUndefined();
     expect(r.content[0].text).toContain('"observationId": "o1"');
+  });
+});
+
+describe('runScreenshot', () => {
+  it('returns an image content block plus metadata text and forwards format', async () => {
+    const { bridge, fake } = setup();
+    const r = await runScreenshot(bridge, { format: 'png' });
+    expect(r.isError).toBeUndefined();
+    expect(fake.screenshotFormats).toEqual(['png']);
+    expect(r.content[0]).toEqual({ type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' });
+    expect(r.content[1]).toMatchObject({ type: 'text' });
+    if (r.content[1].type === 'text') {
+      expect(r.content[1].text).toContain('http://127.0.0.1/form');
+    }
   });
 });
 

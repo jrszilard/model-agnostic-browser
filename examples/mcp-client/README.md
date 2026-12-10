@@ -4,7 +4,7 @@ Uses the MCP adapter and a local fixture to demonstrate observation, form fillin
 
 ## Prerequisites
 1. Build the extension and load `packages/extension/dist/` unpacked in Brave (Developer mode).
-2. Make sure nothing else is bound to `ws://127.0.0.1:8765` (no other bridge/adapter running).
+2. Make sure nothing else is bound to `ws://127.0.0.1:8766` (no other bridge/adapter running).
 
 ## Run
 ```bash

@@ -2,7 +2,8 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { AddressInfo } from 'node:net';
 import {
   BridgeRequestSchema, ExtensionMessageSchema, WS_DEFAULT_HOST, WS_DEFAULT_PORT,
-  type BridgeRequest, type ExtensionMessage, type Observation, type BrowserAction,
+  type BridgeRequest, type ExtensionMessage, type Observation, type Screenshot,
+  type ScreenshotOptions, type TabInfo, type BrowserAction,
 } from '@ai-in-browser/protocol';
 import type {
   ExtensionConnection, ExecOutcome, ApprovalRequest, ApprovalOutcome, HandoffOutcome,
@@ -48,6 +49,37 @@ export class WsExtensionConnection implements ExtensionConnection {
     const msg = await this.request({ type: 'observe' }, this.timeouts.observeMs);
     if (msg.type !== 'observation') throw new Error(`expected observation, got ${msg.type}`);
     return msg.observation;
+  }
+
+  async screenshot(opts?: ScreenshotOptions | 'png' | 'jpeg'): Promise<Screenshot> {
+    const o: ScreenshotOptions = typeof opts === 'string' ? { format: opts } : (opts ?? {});
+    const body = {
+      type: 'screenshot' as const,
+      ...(o.format ? { format: o.format } : {}),
+      ...(o.maxWidth !== undefined ? { maxWidth: o.maxWidth } : {}),
+      ...(o.quality !== undefined ? { quality: o.quality } : {}),
+    };
+    const msg = await this.request(body, this.timeouts.observeMs);
+    if (msg.type !== 'screenshot') throw new Error(`expected screenshot, got ${msg.type}`);
+    return msg.screenshot;
+  }
+
+  async listTabs(): Promise<TabInfo[]> {
+    const msg = await this.request({ type: 'listTabs' }, this.timeouts.observeMs);
+    if (msg.type !== 'tabs') throw new Error(`expected tabs, got ${msg.type}`);
+    return msg.tabs;
+  }
+
+  async attachTab(tabId?: number): Promise<TabInfo> {
+    const body = tabId !== undefined ? { type: 'attachTab' as const, tabId } : { type: 'attachTab' as const };
+    const msg = await this.request(body, this.timeouts.observeMs);
+    if (msg.type !== 'attached') throw new Error(`expected attached, got ${msg.type}`);
+    return msg.tab;
+  }
+
+  async detachTab(): Promise<void> {
+    const msg = await this.request({ type: 'detachTab' }, this.timeouts.observeMs);
+    if (msg.type !== 'detached') throw new Error(`expected detached, got ${msg.type}`);
   }
 
   async execute(action: BrowserAction): Promise<ExecOutcome> {
@@ -144,7 +176,7 @@ export class WsExtensionConnection implements ExtensionConnection {
 }
 
 export interface BridgeWsServerOptions {
-  port?: number;        // 0 = ephemeral (tests); default 8765
+  port?: number;        // 0 = ephemeral (tests); default 8766
   host?: string;        // default 127.0.0.1 — never expose beyond localhost
   timeouts?: WsTimeouts;
 }

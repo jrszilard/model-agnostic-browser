@@ -59,7 +59,7 @@ describe('takeSnapshot — elements & refs', () => {
     });
   });
 
-  it('surfaces select options so the AI never picks blind', () => {
+  it('surfaces select options without duplicating them into accessible name', () => {
     document.body.innerHTML = `
       <select name="country">
         <option value="">Choose...</option>
@@ -67,7 +67,13 @@ describe('takeSnapshot — elements & refs', () => {
         <option value="de">Germany</option>
       </select>`;
     const [el] = snap().observation.elements;
+    expect(el.name).toBe('country');
     expect(el.options).toEqual(['Choose...', 'United States', 'Germany']);
+  });
+
+  it('strips [AI] tab indicator prefix from reported page title', () => {
+    document.title = '[AI] Example Admin';
+    expect(snap().observation.title).toBe('Example Admin');
   });
 
   it('skips hidden/aria-hidden/type=hidden elements', () => {

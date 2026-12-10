@@ -15,6 +15,23 @@ export interface Observation {
   observationId: string; url: string; title: string; capturedAt: string;
   elements: ElementRef[]; textDigest: string; captchaPresent: boolean;
 }
+export interface Screenshot {
+  data: string; mimeType: 'image/png' | 'image/jpeg';
+  url: string; title: string; capturedAt: string;
+}
+export interface ScreenshotOptions {
+  format?: 'png' | 'jpeg';
+  maxWidth?: number;
+  quality?: number;
+}
+export interface TabInfo {
+  tabId: number;
+  windowId: number;
+  title: string;
+  url: string;
+  active: boolean;
+  bound: boolean;
+}
 export type BrowserAction =
   | { kind: 'navigate'; url: string }
   | { kind: 'click'; ref: string; observationId: string }

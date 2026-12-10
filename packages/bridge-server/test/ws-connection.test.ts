@@ -5,7 +5,7 @@ import { BridgeWsServer, WsExtensionConnection } from '../src/ws-connection.js';
 import { Bridge } from '../src/bridge.js';
 import { InMemoryAuditSink } from '../src/audit.js';
 import {
-  BridgeRequestSchema, type BridgeRequest, type Observation,
+  BridgeRequestSchema, type BridgeRequest, type Observation, type Screenshot,
 } from '@ai-in-browser/protocol';
 
 const observation = (over: Partial<Observation> = {}): Observation => ({
@@ -22,6 +22,10 @@ const observation = (over: Partial<Observation> = {}): Observation => ({
 /** Wire-level FakeExtension: a real WS client answering per script. */
 class WirePeer {
   nextObservation: Observation = observation();
+  nextScreenshot: Screenshot = {
+    data: 'iVBORw0KGgo=', mimeType: 'image/png',
+    url: 'https://example.com', title: 'T', capturedAt: '2026-06-12T00:00:00.000Z',
+  };
   approval: 'approved' | 'denied' | 'timeout' = 'approved';
   handoff: 'continued' | 'took_over' | 'timeout' = 'continued';
   execStatus: 'executed' | 'stale_ref' | 'error' | 'no_match' = 'executed';
@@ -39,6 +43,29 @@ class WirePeer {
       if (peer.silent || msg.type === 'pong') return;
       if (msg.type === 'observe') {
         ws.send(JSON.stringify({ id: msg.id, type: 'observation', observation: peer.nextObservation }));
+      } else if (msg.type === 'screenshot') {
+        ws.send(JSON.stringify({
+          id: msg.id,
+          type: 'screenshot',
+          screenshot: {
+            ...peer.nextScreenshot,
+            mimeType: msg.format === 'jpeg' ? 'image/jpeg' : 'image/png',
+          },
+        }));
+      } else if (msg.type === 'listTabs') {
+        ws.send(JSON.stringify({
+          id: msg.id,
+          type: 'tabs',
+          tabs: [{ tabId: 7, windowId: 1, title: 'Example Admin', url: 'https://example.test/', active: true, bound: true }],
+        }));
+      } else if (msg.type === 'attachTab') {
+        ws.send(JSON.stringify({
+          id: msg.id,
+          type: 'attached',
+          tab: { tabId: msg.tabId ?? 7, windowId: 1, title: 'Example Admin', url: 'https://example.test/', active: true, bound: true },
+        }));
+      } else if (msg.type === 'detachTab') {
+        ws.send(JSON.stringify({ id: msg.id, type: 'detached' }));
       } else if (msg.type === 'execute') {
         ws.send(JSON.stringify({
           id: msg.id, type: 'executed', status: peer.execStatus,
@@ -86,6 +113,27 @@ describe('round-trips (the FakeExtension battery over the real wire)', () => {
   it('observe returns the peer observation', async () => {
     const { conn } = await connected();
     expect((await conn.observe()).observationId).toBe('o1');
+  });
+
+  it('screenshot returns the peer screenshot and forwards format/maxWidth/quality', async () => {
+    const { conn, peer } = await connected();
+    const png = await conn.screenshot();
+    expect(png.mimeType).toBe('image/png');
+    expect(png.data).toBe('iVBORw0KGgo=');
+    const jpeg = await conn.screenshot({ format: 'jpeg', maxWidth: 1280, quality: 75 });
+    expect(jpeg.mimeType).toBe('image/jpeg');
+    expect(peer.received.at(-1)).toMatchObject({ type: 'screenshot', format: 'jpeg', maxWidth: 1280, quality: 75 });
+  });
+
+  it('listTabs, attachTab, and detachTab round-trip cleanly over WS', async () => {
+    const { conn } = await connected();
+    const tabs = await conn.listTabs();
+    expect(tabs).toHaveLength(1);
+    expect(tabs[0].tabId).toBe(7);
+    const attached = await conn.attachTab(99);
+    expect(attached.tabId).toBe(99);
+    expect(attached.bound).toBe(true);
+    await expect(conn.detachTab()).resolves.toBeUndefined();
   });
 
   it('execute returns the exec outcome with post-observation', async () => {

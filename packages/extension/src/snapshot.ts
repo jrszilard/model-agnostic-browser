@@ -29,10 +29,11 @@ const TEXT_DIGEST_CAP = 2000;
 export function takeSnapshot(doc: Document, opts: SnapshotOptions): SnapshotResult {
   const refMap = new Map<string, Element>();
   const elements: ElementRef[] = [];
+  const hasLayout = (doc.body?.getBoundingClientRect().width ?? 0) > 0;
   let n = 0;
 
   for (const el of Array.from(doc.querySelectorAll(INTERACTIVE_SELECTOR))) {
-    if (isHidden(el)) continue;
+    if (isHidden(el, hasLayout)) continue;
     const ref = `e${++n}`;
     refMap.set(ref, el);
     elements.push(describe(el, ref));
@@ -42,7 +43,7 @@ export function takeSnapshot(doc: Document, opts: SnapshotOptions): SnapshotResu
     observation: {
       observationId: opts.observationId,
       url: doc.location?.href ?? '',
-      title: doc.title,
+      title: doc.title.replace(/^\[AI\]\s+/, ''),
       capturedAt: opts.now(),
       elements,
       textDigest: digest(doc),
@@ -53,15 +54,35 @@ export function takeSnapshot(doc: Document, opts: SnapshotOptions): SnapshotResu
 }
 
 /**
- * Attribute-based visibility filter only. Does NOT detect CSS `display:none`,
- * `visibility:hidden`, or offscreen positioning — happy-dom performs no layout,
- * so layout-aware filtering is deferred. A CSS-hidden control may still be
- * surfaced in the snapshot.
+ * Attribute-based visibility filter + layout-aware CSS visibility filtering when
+ * running in a real browser (guarded by `hasLayout` so happy-dom tests still work).
+ * Preserves hidden native `<select>` elements whose custom wrapper (e.g. Bootstrap
+ * Select) is visible on screen.
  */
-function isHidden(el: Element): boolean {
+function isHidden(el: Element, hasLayout: boolean): boolean {
   if (el instanceof HTMLInputElement && el.type === 'hidden') return true;
+  if (el.closest('#aib-tab-indicator')) return true;
+  const win = el.ownerDocument.defaultView;
   for (let cur: Element | null = el; cur; cur = cur.parentElement) {
     if (cur.hasAttribute('hidden') || cur.getAttribute('aria-hidden') === 'true') return true;
+    if (hasLayout && win) {
+      const style = win.getComputedStyle(cur);
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        // Bootstrap-Select hides the native <select> directly while its wrapper is visible.
+        if (cur === el && el instanceof HTMLSelectElement) continue;
+        return true;
+      }
+    }
+  }
+  if (hasLayout) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      if (el instanceof HTMLSelectElement && el.parentElement) {
+        const pr = el.parentElement.getBoundingClientRect();
+        if (pr.width > 0 || pr.height > 0) return false;
+      }
+      return true;
+    }
   }
   return false;
 }
@@ -129,7 +150,8 @@ function accessibleName(el: Element): string {
   if (wrapping?.textContent?.trim()) return clean(wrapping.textContent);
   const placeholder = el.getAttribute('placeholder');
   if (placeholder) return placeholder.trim();
-  if (el.textContent?.trim()) return clean(el.textContent);
+  // Never dump all <option> labels into a <select>'s accessible name (already in `options`).
+  if (!(el instanceof HTMLSelectElement) && el.textContent?.trim()) return clean(el.textContent);
   const title = el.getAttribute('title');
   if (title) return title.trim();
   if (el instanceof HTMLInputElement && el.value && (el.type === 'submit' || el.type === 'button')) {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Observation, ActionResult, HandoffEvent } from '@ai-in-browser/protocol';
-import { formatObservation, formatResult, formatHandoff } from '../src/format.js';
+import { formatObservation, formatObservationCompact, formatResult, formatHandoff } from '../src/format.js';
 
 const obs = (over: Partial<Observation> = {}): Observation => ({
   observationId: 'o1',
@@ -32,6 +32,24 @@ describe('formatObservation', () => {
   it('omits the options key when an element has none', () => {
     const parsed = JSON.parse(formatObservation(obs()));
     expect('options' in parsed.elements[0]).toBe(false);
+  });
+
+  it('formatObservationCompact omits empty links and caps huge select lists', () => {
+    const big = obs({
+      elements: [
+        { ref: 'e1', role: 'link', name: '', bounds: { x: 0, y: 0, w: 1, h: 1 } },
+        {
+          ref: 'e2', role: 'combobox', name: 'Port', widget: 'native_select',
+          bounds: { x: 0, y: 0, w: 1, h: 1 },
+          options: Array.from({ length: 30 }, (_, i) => `P${i}`),
+        },
+      ],
+    });
+    const out = formatObservationCompact(big);
+    expect(out).toContain('e2 combobox "Port" [native_select]');
+    expect(out).toContain('(+18 more)');
+    expect(out).toContain('1 unlabeled decorative links omitted');
+    expect(out.length).toBeLessThan(formatObservation(big).length / 2);
   });
 
   it('emits required:true when set, and omits it otherwise (slice 2b)', () => {

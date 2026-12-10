@@ -27,7 +27,7 @@ async function main(): Promise<void> {
 
   const server = new BridgeWsServer({});
   await server.listen();
-  console.log('bridge listening on ws://127.0.0.1:8765 — waiting for the extension…');
+  console.log('bridge listening on ws://127.0.0.1:8766 — waiting for the extension…');
   const conn = await server.waitForConnection();
   console.log('extension connected.');
 

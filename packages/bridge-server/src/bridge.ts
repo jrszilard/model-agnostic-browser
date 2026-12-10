@@ -1,6 +1,7 @@
 import {
   classify, redactAction,
-  type Observation, type BrowserAction, type ElementRef,
+  type Observation, type Screenshot, type ScreenshotOptions, type TabInfo,
+  type BrowserAction, type ElementRef,
   type ActionResult, type ActionStatus, type AuditEvent, type HandoffEvent,
   type PolicyDecision,
 } from '@ai-in-browser/protocol';
@@ -41,6 +42,25 @@ export class Bridge {
     const obs = await this.conn.observe();
     this.last = obs;
     return obs;
+  }
+
+  async screenshot(opts?: ScreenshotOptions | 'png' | 'jpeg'): Promise<Screenshot> {
+    return this.conn.screenshot(opts);
+  }
+
+  async listTabs(): Promise<TabInfo[]> {
+    return this.conn.listTabs();
+  }
+
+  async attachTab(tabId?: number): Promise<TabInfo> {
+    const tab = await this.conn.attachTab(tabId);
+    this.last = null; // switching tabs invalidates prior observation refs
+    return tab;
+  }
+
+  async detachTab(): Promise<void> {
+    await this.conn.detachTab();
+    this.last = null;
   }
 
   async act(action: BrowserAction, clientId: string): Promise<ActionResult> {

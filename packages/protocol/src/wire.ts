@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import {
-  ObservationSchema, BrowserActionSchema, ElementRefSchema, PolicyDecisionSchema,
+  ObservationSchema, ScreenshotSchema, TabInfoSchema, BrowserActionSchema, ElementRefSchema, PolicyDecisionSchema,
 } from './schemas.js';
 
-export const WS_DEFAULT_PORT = 8765;
+export const WS_DEFAULT_PORT = 8766;
 export const WS_DEFAULT_HOST = '127.0.0.1';
 
 /**
@@ -20,6 +20,15 @@ export const WS_DEFAULT_HOST = '127.0.0.1';
 // future switch to strict/passthrough is a conscious change.
 export const BridgeRequestSchema = z.discriminatedUnion('type', [
   z.object({ id: z.string(), type: z.literal('observe') }),
+  z.object({
+    id: z.string(), type: z.literal('screenshot'),
+    format: z.enum(['png', 'jpeg']).optional(),
+    maxWidth: z.number().int().min(320).max(3840).optional(),
+    quality: z.number().int().min(20).max(100).optional(),
+  }),
+  z.object({ id: z.string(), type: z.literal('listTabs') }),
+  z.object({ id: z.string(), type: z.literal('attachTab'), tabId: z.number().int().optional() }),
+  z.object({ id: z.string(), type: z.literal('detachTab') }),
   z.object({ id: z.string(), type: z.literal('execute'), action: BrowserActionSchema }),
   z.object({
     id: z.string(), type: z.literal('requestApproval'),
@@ -34,6 +43,10 @@ export type BridgeRequest = z.infer<typeof BridgeRequestSchema>;
 /** Extension -> bridge. `error` fails the pending call with that id (fail closed). */
 export const ExtensionMessageSchema = z.discriminatedUnion('type', [
   z.object({ id: z.string(), type: z.literal('observation'), observation: ObservationSchema }),
+  z.object({ id: z.string(), type: z.literal('screenshot'), screenshot: ScreenshotSchema }),
+  z.object({ id: z.string(), type: z.literal('tabs'), tabs: z.array(TabInfoSchema) }),
+  z.object({ id: z.string(), type: z.literal('attached'), tab: TabInfoSchema }),
+  z.object({ id: z.string(), type: z.literal('detached') }),
   z.object({
     id: z.string(), type: z.literal('executed'),
     status: z.enum(['executed', 'stale_ref', 'error', 'no_match']),
