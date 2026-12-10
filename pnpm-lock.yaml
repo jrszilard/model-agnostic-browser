@@ -51,6 +51,8 @@ importers:
         specifier: ^3.23.8
         version: 3.25.76
 
+  packages/adapter-pi: {}
+
   packages/bridge-server:
     dependencies:
       '@ai-in-browser/protocol':
