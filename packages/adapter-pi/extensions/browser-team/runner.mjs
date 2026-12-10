@@ -7,11 +7,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { acquireLocalGpuLock } from './local-lock.mjs';
 import { matchTab, parseTabListText } from './mcp-client.mjs';
+import { BUILTIN_LOCAL_VISION_MODELS, resolveVisionWorkerModel } from './config.mjs';
 
+export { resolveVisionWorkerModel };
 export const DEFAULT_LOCAL_VISION_MODELS = [
   ...(process.env.PI_BROWSER_TEAM_MODEL ? [process.env.PI_BROWSER_TEAM_MODEL] : []),
-  'ollama/qwen4:35b-a3b-64k',
-  'ollama/gemma4:12b-64k',
+  ...BUILTIN_LOCAL_VISION_MODELS,
 ];
 
 const DEFAULT_MAX_TURNS = 12;
@@ -34,45 +35,6 @@ function emptyLoader(sdk, systemPrompt) {
     extendResources: () => {},
     reload: async () => {},
   };
-}
-
-export function resolveVisionWorkerModel(availableModels, preferredModel = null) {
-  const catalog = Array.isArray(availableModels) ? availableModels : [];
-  const byKey = new Map();
-  for (const m of catalog) {
-    byKey.set(`${m.provider}/${m.id}`, m);
-  }
-  const order = [];
-  if (preferredModel) order.push(preferredModel);
-  for (const k of DEFAULT_LOCAL_VISION_MODELS) {
-    if (!order.includes(k)) order.push(k);
-  }
-  for (const key of order) {
-    const live = byKey.get(key);
-    if (live) {
-      return {
-        key,
-        provider: live.provider,
-        id: live.id,
-        local: live.provider === 'ollama',
-        effort: live.reasoning ? 'low' : 'off',
-        live,
-      };
-    }
-  }
-  // Fallback to any available ollama vision model
-  const anyLocalVision = catalog.find((m) => m.provider === 'ollama' && Array.isArray(m.input) && m.input.includes('image'));
-  if (anyLocalVision) {
-    return {
-      key: `${anyLocalVision.provider}/${anyLocalVision.id}`,
-      provider: anyLocalVision.provider,
-      id: anyLocalVision.id,
-      local: true,
-      effort: anyLocalVision.reasoning ? 'low' : 'off',
-      live: anyLocalVision,
-    };
-  }
-  return null;
 }
 
 function addUsage(sum, usage) {

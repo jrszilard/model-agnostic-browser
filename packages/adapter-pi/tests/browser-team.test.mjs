@@ -1,10 +1,19 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { StdioMcpClient, matchTab, parseTabListText } from '../extensions/browser-team/mcp-client.mjs';
+import {
+  isLocalModel,
+  listCandidateVisionModels,
+  loadBrowserTeamConfig,
+  resolveVisionWorkerModel,
+  saveBrowserTeamConfig,
+} from '../extensions/browser-team/config.mjs';
 import {
   buildWorkerTools,
   formatReceipt,
-  resolveVisionWorkerModel,
 } from '../extensions/browser-team/runner.mjs';
 
 const FakeType = {
@@ -37,24 +46,67 @@ describe('tab list parsing & matching', () => {
   });
 });
 
-describe('vision worker model selection', () => {
-  it('prefers ollama/qwen4:35b-a3b-64k over gemma4:12b-64k', () => {
-    const models = [
-      { provider: 'ollama', id: 'gemma4:12b-64k', input: ['text', 'image'], reasoning: true },
-      { provider: 'ollama', id: 'qwen4:35b-a3b-64k', input: ['text', 'image'], reasoning: true },
-    ];
-    const picked = resolveVisionWorkerModel(models);
-    assert.equal(picked?.key, 'ollama/qwen4:35b-a3b-64k');
-    assert.equal(picked?.local, true);
+describe('persistent config & vision worker model selection', () => {
+  it('loads, saves, and resets ~/.pi/agent/browser-team.json', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aib-pi-cfg-'));
+    try {
+      assert.deepEqual(loadBrowserTeamConfig(dir), {});
+      saveBrowserTeamConfig(dir, { model: 'lmstudio/qwen2.5-vl-7b' });
+      assert.deepEqual(loadBrowserTeamConfig(dir), { model: 'lmstudio/qwen2.5-vl-7b' });
+      saveBrowserTeamConfig(dir, { model: null });
+      assert.deepEqual(loadBrowserTeamConfig(dir), {});
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
-  it('respects preferredModel override', () => {
+  it('detects local models across Ollama, LM Studio, vLLM, and localhost baseUrl', () => {
+    assert.equal(isLocalModel({ provider: 'ollama', id: 'qwen4:35b-a3b-64k' }), true);
+    assert.equal(isLocalModel({ provider: 'lmstudio', id: 'qwen2.5-vl-7b' }), true);
+    assert.equal(isLocalModel({ provider: 'custom', id: 'vl', baseUrl: 'http://127.0.0.1:8080/v1' }), true);
+    assert.equal(isLocalModel({ provider: 'openai', id: 'gpt-4o', baseUrl: 'https://api.openai.com/v1' }), false);
+  });
+
+  it('enforces precedence: per-call override > saved config > env > built-in defaults > any local vision', () => {
     const models = [
+      { provider: 'openai', id: 'gpt-4o-mini', input: ['text', 'image'], reasoning: false },
+      { provider: 'lmstudio', id: 'qwen2.5-vl-7b', input: ['text', 'image'], reasoning: false },
       { provider: 'ollama', id: 'gemma4:12b-64k', input: ['text', 'image'], reasoning: true },
       { provider: 'ollama', id: 'qwen4:35b-a3b-64k', input: ['text', 'image'], reasoning: true },
     ];
-    const picked = resolveVisionWorkerModel(models, 'ollama/gemma4:12b-64k');
-    assert.equal(picked?.key, 'ollama/gemma4:12b-64k');
+    // Default prefers qwen4 over gemma4
+    assert.equal(resolveVisionWorkerModel(models, { envModel: '' })?.key, 'ollama/qwen4:35b-a3b-64k');
+    // Env beats default
+    assert.equal(resolveVisionWorkerModel(models, { envModel: 'ollama/gemma4:12b-64k' })?.key, 'ollama/gemma4:12b-64k');
+    // Saved config beats env
+    const saved = resolveVisionWorkerModel(models, { savedModel: 'lmstudio/qwen2.5-vl-7b', envModel: 'ollama/gemma4:12b-64k' });
+    assert.equal(saved?.key, 'lmstudio/qwen2.5-vl-7b');
+    assert.equal(saved?.local, true);
+    assert.equal(saved?.source, 'saved config');
+    // Per-call override beats saved config (even cloud)
+    const ov = resolveVisionWorkerModel(models, { preferredModel: 'openai/gpt-4o-mini', savedModel: 'lmstudio/qwen2.5-vl-7b' });
+    assert.equal(ov?.key, 'openai/gpt-4o-mini');
+    assert.equal(ov?.local, false);
+    assert.equal(ov?.source, 'override');
+    // Auto-detects any non-Ollama local vision model when defaults aren't installed
+    const autoLocal = resolveVisionWorkerModel([models[0], models[1]], { envModel: '' });
+    assert.equal(autoLocal?.key, 'lmstudio/qwen2.5-vl-7b');
+    assert.equal(autoLocal?.source, 'auto local vision');
+  });
+
+  it('lists vision candidates with local models first and excludes text-only models', () => {
+    const models = [
+      { provider: 'openai', id: 'gpt-4o', input: ['text', 'image'] },
+      { provider: 'ollama', id: 'llama3-text-only', input: ['text'] },
+      { provider: 'lmstudio', id: 'qwen2.5-vl-7b', input: ['text', 'image'] },
+      { provider: 'ollama', id: 'qwen4:35b-a3b-64k', input: ['text', 'image'] },
+    ];
+    const listed = listCandidateVisionModels(models).map((m) => `${m.provider}/${m.id}`);
+    assert.deepEqual(listed, [
+      'ollama/qwen4:35b-a3b-64k',
+      'lmstudio/qwen2.5-vl-7b',
+      'openai/gpt-4o',
+    ]);
   });
 });
 

@@ -31,14 +31,26 @@ Pi package bundled inside `model-agnostic-browser`. Keeps your primary (frontier
 ## Tools & Commands
 
 - **`browser_pin`** (`action: list | attach | detach`, optional `tab_id` or `tab_match`) — inspect open tabs, pin/switch AI control + blue tab highlight, or detach.
-- **`browser_subagent`** (`task_kind: inspect | act`, `objective`, `constraints`, `tab_match` / `tab_id`, `visual_check`, `max_turns`, `preferred_model`) — run a bounded local vision/action worker and return a concise receipt.
-- **`/browser-team`** (`status | tabs | detach | stop | model <provider/id|reset>`) — inspect bridge status, release port `8766`, or override the worker model.
+- **`browser_subagent`** (`task_kind: inspect | act`, `objective`, `constraints`, `tab_match` / `tab_id`, `visual_check`, `max_turns`, `preferred_model`) — run a bounded vision/action worker and return a concise receipt.
+- **`/browser-team`** — manage the worker interactively:
+  - `/browser-team status` — show bridge state, active model + source, and config path.
+  - `/browser-team model` — open an interactive picker of your available vision models (local Ollama / LM Studio / vLLM / llama.cpp models listed first, plus cloud vision models and `Auto`) and persist the selection to `~/.pi/agent/browser-team.json`.
+  - `/browser-team model <provider/id>` — validate and persist a specific model directly.
+  - `/browser-team model reset` — clear the saved override and return to automatic local vision discovery.
+  - `/browser-team tabs` / `detach` / `stop` — list tabs, detach the pinned tab, or release port `8766`.
 
-## Environment Variables
+## Configuration & Model Precedence
 
-- `AIB_PORT` — WebSocket bridge port (default: `8766`).
+Model selection is resolved in order:
+1. Per-call `preferred_model` parameter on `browser_subagent`
+2. Saved user selection in `~/.pi/agent/browser-team.json` (set via `/browser-team model`)
+3. `PI_BROWSER_TEAM_MODEL` environment variable
+4. Built-in local defaults (`ollama/qwen4:35b-a3b-64k` → `ollama/gemma4:12b-64k`)
+5. Any available local vision model in Pi's registry (Ollama, LM Studio, vLLM, llama.cpp, or localhost/LAN endpoint)
+
+Additional environment variables:
+- `AIB_PORT` — WebSocket bridge port (default: `8766`, or `port` in `~/.pi/agent/browser-team.json`).
 - `AIB_REPO` — Override monorepo root path if loading outside the workspace.
-- `PI_BROWSER_TEAM_MODEL` — Preferred `provider/model-id` checked before the default Ollama vision fallbacks (`ollama/qwen4:35b-a3b-64k`, `ollama/gemma4:12b-64k`, or any available `ollama` vision model).
 
 ## Tests
 
